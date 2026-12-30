@@ -1,0 +1,2142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>캣점프 (Cat Jump) - Deluxe Edition</title>
+    <!-- Tailwind CSS CDN for sleek UI overlays -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* 커스텀 폰트 및 기본 설정 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            font-family: 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .font-game {
+            font-family: 'Jua', sans-serif;
+        }
+        /* 게임 컨테이너: 모바일에서는 풀화면, PC에서는 깔끔한 세로 프레임 */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 480px;
+            max-height: 920px;
+            overflow: hidden;
+            background: #000;
+            box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255,255,255,0.1);
+        }
+        @media (min-width: 500px) and (min-height: 700px) {
+            #game-wrapper {
+                height: 94vh;
+                border-radius: 28px;
+                border: 6px solid #334155;
+            }
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        /* 버튼 입체감 및 애니메이션 */
+        .btn-game {
+            transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.1s ease, filter 0.15s ease;
+            box-shadow: 0 5px 0 rgba(0,0,0,0.25);
+        }
+        .btn-game:hover {
+            filter: brightness(1.06);
+        }
+        .btn-game:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0,0,0,0.25);
+        }
+        /* 모달 스크롤바 숨기기 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 토스트 알림 애니메이션 */
+        @keyframes slideDownFade {
+            0% { transform: translate(-50%, -100%); opacity: 0; }
+            15% { transform: translate(-50%, 0); opacity: 1; }
+            85% { transform: translate(-50%, 0); opacity: 1; }
+            100% { transform: translate(-50%, -60%); opacity: 0; }
+        }
+        .toast-anim {
+            animation: slideDownFade 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px) rotate(-1deg); }
+            50% { transform: translateY(-8px) rotate(1deg); }
+        }
+        .float-title {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(251, 191, 36, 0.4); }
+            50% { box-shadow: 0 0 28px rgba(251, 191, 36, 0.8); }
+        }
+        .pulse-glow {
+            animation: pulseGlow 2s infinite;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <!-- 메인 게임 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 업적 / 알림 토스트 컨테이너 -->
+    <div id="toast-container" class="pointer-events-none fixed top-4 left-1/2 z-50 w-full max-w-[380px] px-4"></div>
+
+    <!-- 상단 HUD (게임 플레이 중 표시) -->
+    <div id="hud-overlay" class="hidden pointer-events-none absolute top-0 left-0 right-0 p-3 flex items-start justify-between z-20">
+        <!-- 좌측: 현재 높이 & 최고 기록 -->
+        <div class="flex flex-col gap-1">
+            <div class="bg-slate-900/65 backdrop-blur-md text-white px-3.5 py-1.5 rounded-2xl border border-white/20 flex items-center gap-2 shadow-lg">
+                <span class="text-xs font-bold text-amber-300 uppercase tracking-wider">ALT</span>
+                <span id="hud-score" class="font-game text-2xl leading-none tracking-wide">0m</span>
+            </div>
+            <div id="hud-combo-badge" class="hidden bg-gradient-to-r from-orange-500 to-pink-500 text-white text-xs font-game px-2.5 py-0.5 rounded-full shadow-md self-start">
+                COMBO x2
+            </div>
+        </div>
+
+        <!-- 중앙: 활성 아이템 타이머 아이콘 -->
+        <div id="hud-buffs" class="flex items-center gap-1.5 mt-1"></div>
+
+        <!-- 우측: 코인, 음소거, 일시정지 -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <div class="bg-slate-900/65 backdrop-blur-md text-amber-300 px-3 py-1.5 rounded-2xl border border-white/20 flex items-center gap-1.5 shadow-lg">
+                <svg class="w-4 h-4 fill-amber-400" viewBox="0 0 24 24"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                <span id="hud-coins" class="font-game text-lg leading-none">0</span>
+            </div>
+            <button id="btn-mute-hud" class="w-9 h-9 rounded-xl bg-slate-900/65 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shadow-lg hover:bg-slate-800/80 active:scale-95 transition">
+                <span id="mute-icon-hud">🔊</span>
+            </button>
+            <button id="btn-pause" class="w-9 h-9 rounded-xl bg-slate-900/65 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shadow-lg hover:bg-slate-800/80 active:scale-95 transition">
+                <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- 챌린지 배너 -->
+    <div id="challenge-banner" class="hidden pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 z-20 bg-gradient-to-r from-rose-500 via-amber-500 to-rose-500 text-white font-game text-sm px-5 py-1.5 rounded-full border-2 border-white/50 shadow-xl whitespace-nowrap">
+        ⚡ 보너스 구간 진입! 코인 x2 ⚡
+    </div>
+
+    <!-- 메인 메뉴 오버레이 -->
+    <div id="menu-overlay" class="absolute inset-0 z-30 flex flex-col justify-between p-5 bg-gradient-to-b from-slate-900/30 via-transparent to-slate-900/70">
+        <!-- 상단 코인 & 사운드 바 -->
+        <div class="flex items-center justify-between">
+            <div class="bg-slate-900/75 backdrop-blur-md text-amber-300 px-3.5 py-2 rounded-2xl border border-white/20 flex items-center gap-2 shadow-xl">
+                <span class="text-lg">🐟</span>
+                <span id="menu-coins" class="font-game text-xl leading-none">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="btn-best-badge" class="bg-indigo-600/85 backdrop-blur-md text-white px-3 py-2 rounded-2xl border border-indigo-300/40 flex items-center gap-1.5 shadow-xl text-xs font-bold">
+                    🏆 최고 <span id="menu-best" class="font-game text-sm text-amber-300">0m</span>
+                </button>
+                <button id="btn-bgm-toggle" class="w-10 h-10 rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shadow-xl active:scale-95 transition" title="소리 켜기/끄기">
+                    <span id="mute-icon-menu" class="text-lg">🔊</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 중앙 타이틀 로고 -->
+        <div class="flex flex-col items-center justify-center -mt-12 pointer-events-none">
+            <div class="float-title text-center">
+                <div class="inline-block bg-amber-400 text-slate-900 text-xs font-black px-3 py-1 rounded-full mb-2 tracking-widest uppercase shadow-md border-2 border-white">
+                    DELUXE EDITION
+                </div>
+                <h1 class="font-game text-6xl sm:text-7xl text-white tracking-tight drop-shadow-[0_6px_0_rgba(15,23,42,0.85)] leading-none">
+                    캣<span class="text-amber-400">점</span>프
+                </h1>
+                <p class="font-game text-xl text-sky-100 mt-1 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">CAT JUMP</p>
+            </div>
+        </div>
+
+        <!-- 하단 액션 버튼 그룹 -->
+        <div class="flex flex-col gap-3 mb-2">
+            <button id="btn-start" class="btn-game pulse-glow w-full py-4 rounded-3xl bg-gradient-to-b from-amber-400 to-orange-500 text-slate-900 font-game text-3xl tracking-wider border-2 border-amber-200 flex items-center justify-center gap-2">
+                <span>게임 시작</span>
+                <svg class="w-7 h-7 fill-slate-900" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+
+            <div class="grid grid-cols-3 gap-2.5">
+                <button id="btn-open-shop" class="btn-game py-3 rounded-2xl bg-gradient-to-b from-pink-500 to-rose-600 text-white font-game text-base border border-pink-300/60 flex flex-col items-center gap-0.5">
+                    <span class="text-xl leading-none">🐱</span>
+                    <span>스킨 상점</span>
+                </button>
+                <button id="btn-open-themes" class="btn-game py-3 rounded-2xl bg-gradient-to-b from-sky-500 to-indigo-600 text-white font-game text-base border border-sky-300/60 flex flex-col items-center gap-0.5">
+                    <span class="text-xl leading-none">🌆</span>
+                    <span>테마 선택</span>
+                </button>
+                <button id="btn-open-achievements" class="btn-game py-3 rounded-2xl bg-gradient-to-b from-emerald-500 to-teal-600 text-white font-game text-base border border-emerald-300/60 flex flex-col items-center gap-0.5 relative">
+                    <span id="ach-badge-dot" class="hidden absolute top-1.5 right-2 w-2.5 h-2.5 bg-amber-300 rounded-full border border-white animate-pulse"></span>
+                    <span class="text-xl leading-none">🏅</span>
+                    <span>업적</span>
+                </button>
+            </div>
+            <div class="text-center text-white/75 text-xs font-medium mt-1 drop-shadow">
+                화면 터치 / 클릭 / 스페이스바로 점프 (공중 2단 점프 가능!)
+            </div>
+        </div>
+    </div>
+
+    <!-- 일시정지 모달 -->
+    <div id="pause-overlay" class="hidden absolute inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-6">
+        <div class="w-full max-w-[320px] bg-slate-800 border-2 border-slate-600 rounded-3xl p-6 text-center shadow-2xl">
+            <h2 class="font-game text-4xl text-white mb-2">일시 정지</h2>
+            <p class="text-slate-300 text-sm mb-6">잠시 숨을 고르세요!</p>
+            <div class="flex flex-col gap-3">
+                <button id="btn-resume" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-900 font-game text-xl">계속하기</button>
+                <button id="btn-restart-pause" class="btn-game w-full py-3 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 text-slate-900 font-game text-lg">처음부터 다시</button>
+                <button id="btn-home-pause" class="btn-game w-full py-3 rounded-2xl bg-slate-600 text-white font-game text-lg">메인 메뉴로</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 게임 오버 모달 -->
+    <div id="gameover-overlay" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-5">
+        <div class="w-full max-w-[340px] bg-slate-800 border-2 border-slate-600 rounded-3xl p-6 text-center shadow-2xl relative overflow-hidden">
+            <div id="new-record-badge" class="hidden absolute -right-8 top-4 rotate-45 bg-gradient-to-r from-amber-300 to-yellow-500 text-slate-900 font-game text-xs px-10 py-1 shadow-md border border-white">
+                NEW BEST!
+            </div>
+            <h2 class="font-game text-4xl text-rose-400 mb-1">GAME OVER</h2>
+            <p class="text-slate-400 text-xs mb-4">아쉽네요! 한 번 더 도전해볼까요?</p>
+
+            <div class="grid grid-cols-2 gap-3 mb-5">
+                <div class="bg-slate-900/80 rounded-2xl p-3 border border-slate-700">
+                    <div class="text-xs text-slate-400 font-bold">도달 고도</div>
+                    <div id="go-score" class="font-game text-3xl text-white mt-0.5">0m</div>
+                </div>
+                <div class="bg-slate-900/80 rounded-2xl p-3 border border-slate-700">
+                    <div class="text-xs text-slate-400 font-bold">최고 기록</div>
+                    <div id="go-best" class="font-game text-3xl text-amber-400 mt-0.5">0m</div>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/60 rounded-2xl px-4 py-2.5 mb-5 flex items-center justify-between border border-slate-700">
+                <span class="text-sm text-slate-300 font-bold">이번 판 획득 생선</span>
+                <span class="font-game text-xl text-amber-300">+<span id="go-coins">0</span> 🐟</span>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-retry" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 text-slate-900 font-game text-2xl">다시 도전!</button>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button id="btn-revive" class="btn-game py-2.5 rounded-2xl bg-gradient-to-b from-cyan-400 to-blue-600 text-white font-game text-sm flex items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none">
+                        <span>부활 (🐟50)</span>
+                    </button>
+                    <button id="btn-home-go" class="btn-game py-2.5 rounded-2xl bg-slate-600 text-white font-game text-sm">메인 메뉴</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 스킨 상점 모달 -->
+    <div id="shop-overlay" class="hidden absolute inset-0 z-40 bg-slate-900 flex flex-col">
+        <div class="p-4 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
+            <button id="btn-close-shop" class="btn-game px-3.5 py-2 rounded-xl bg-slate-700 text-white font-game text-sm">← 뒤로</button>
+            <h2 class="font-game text-2xl text-white">고양이 스킨 상점</h2>
+            <div class="bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 text-amber-300 font-game text-base flex items-center gap-1">
+                🐟 <span id="shop-coins">0</span>
+            </div>
+        </div>
+        <div id="shop-grid" class="flex-1 overflow-y-auto no-scrollbar p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
+            <!-- JS에서 14종의 스킨 카드 동적 생성 -->
+        </div>
+    </div>
+
+    <!-- 테마 선택 모달 -->
+    <div id="themes-overlay" class="hidden absolute inset-0 z-40 bg-slate-900 flex flex-col">
+        <div class="p-4 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
+            <button id="btn-close-themes" class="btn-game px-3.5 py-2 rounded-xl bg-slate-700 text-white font-game text-sm">← 뒤로</button>
+            <h2 class="font-game text-2xl text-white">배경 테마 선택</h2>
+            <div class="bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 text-amber-300 font-game text-base flex items-center gap-1">
+                🐟 <span id="theme-coins">0</span>
+            </div>
+        </div>
+        <div id="themes-grid" class="flex-1 overflow-y-auto no-scrollbar p-4 grid grid-cols-2 gap-3 content-start">
+            <!-- JS에서 6종의 테마 카드 동적 생성 -->
+        </div>
+    </div>
+
+    <!-- 업적 모달 -->
+    <div id="achievements-overlay" class="hidden absolute inset-0 z-40 bg-slate-900 flex flex-col">
+        <div class="p-4 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
+            <button id="btn-close-achievements" class="btn-game px-3.5 py-2 rounded-xl bg-slate-700 text-white font-game text-sm">← 뒤로</button>
+            <h2 class="font-game text-2xl text-white">도전 과제 & 업적</h2>
+            <div class="bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 text-emerald-400 font-game text-sm">
+                <span id="ach-progress-text">0/8</span>
+            </div>
+        </div>
+        <div id="achievements-list" class="flex-1 overflow-y-auto no-scrollbar p-4 flex flex-col gap-3">
+            <!-- JS에서 업적 리스트 동적 생성 -->
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ *  CAT JUMP (캣점프) - Deluxe Single-File HTML5 Canvas Game
+ *  외부 이미지/사운드 없이 Canvas 2D 벡터 그래픽 & Web Audio API로 구현
+ * ============================================================================
+ */
+
+/* ----------------------------------------------------------------------------
+ * 1. 상수 및 게임 데이터 정의 (스킨 14종, 테마 6종, 업적 8종)
+ * ---------------------------------------------------------------------------- */
+
+const GAME_STATES = {
+    MENU: 'MENU',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    GAMEOVER: 'GAMEOVER',
+    SHOP: 'SHOP',
+    THEMES: 'THEMES',
+    ACHIEVEMENTS: 'ACHIEVEMENTS'
+};
+
+// 14종의 고유한 고양이 스킨 정의
+const CAT_SKINS = [
+    { id: 'cheese', name: '치즈태비', price: 0, body: '#f59e0b', stripe: '#b45309', belly: '#fef3c7', ear: '#f472b6', eye: '#1e293b', accessory: 'none', trail: '#fde68a', desc: '기본의 정석 귀염둥이' },
+    { id: 'tuxedo', name: '턱시도', price: 80, body: '#1f2937', stripe: '#111827', belly: '#ffffff', ear: '#f9a8d4', eye: '#fde047', accessory: 'bowtie', trail: '#e5e7eb', desc: '신사적인 나비넥타이' },
+    { id: 'siamese', name: '샴 고양이', price: 120, body: '#f5ead6', stripe: '#5c4033', belly: '#fffaf0', ear: '#4a3228', eye: '#38bdf8', accessory: 'none', trail: '#bae6fd', desc: '푸른 눈의 우아함' },
+    { id: 'calico', name: '삼색이', price: 150, body: '#fff7ed', stripe: '#ea580c', belly: '#ffffff', ear: '#1f2937', eye: '#16a34a', accessory: 'bell', trail: '#fed7aa', desc: '복을 부르는 삼색 털' },
+    { id: 'sakura', name: '벚꽃 냥이', price: 200, body: '#fbcfe8', stripe: '#f472b6', belly: '#fff1f2', ear: '#db2777', eye: '#831843', accessory: 'flower', trail: '#f9a8d4', desc: '봄바람을 닮은 핑크냥' },
+    { id: 'ninja', name: '닌자 냥이', price: 250, body: '#0f172a', stripe: '#334155', belly: '#1e293b', ear: '#dc2626', eye: '#f8fafc', accessory: 'headband', trail: '#ef4444', desc: '어둠을 가르는 붉은 띠' },
+    { id: 'wizard', name: '마법사 냥', price: 320, body: '#4c1d95', stripe: '#7c3aed', belly: '#ddd6fe', ear: '#f59e0b', eye: '#fde047', accessory: 'wizardhat', trail: '#a78bfa', desc: '신비로운 마법의 힘' },
+    { id: 'pirate', name: '해적 냥이', price: 380, body: '#9a3412', stripe: '#7c2d12', belly: '#ffedd5', ear: '#f59e0b', eye: '#1e293b', accessory: 'eyepatch', trail: '#fb923c', desc: '보물 생선을 찾아라!' },
+    { id: 'knight', name: '기사 냥이', price: 450, body: '#94a3b8', stripe: '#475569', belly: '#e2e8f0', ear: '#cbd5e1', eye: '#0f172a', accessory: 'helmet', trail: '#38bdf8', desc: '강철 투구의 수호자' },
+    { id: 'astro', name: '우주인 냥', price: 520, body: '#f8fafc', stripe: '#cbd5e1', belly: '#e2e8f0', ear: '#38bdf8', eye: '#0284c7', accessory: 'astro', trail: '#7dd3fc', desc: '은하수를 향해 점프!' },
+    { id: 'ghost', name: '유령 냥이', price: 600, body: 'rgba(226, 232, 240, 0.85)', stripe: '#94a3b8', belly: '#ffffff', ear: '#a855f7', eye: '#0f172a', accessory: 'halo', trail: '#c084fc', desc: '둥실둥실 반투명 냥' },
+    { id: 'robo', name: '로보 냥이', price: 700, body: '#334155', stripe: '#06b6d4', belly: '#475569', ear: '#22d3ee', eye: '#22d3ee', accessory: 'antenna', trail: '#22d3ee', desc: '미래형 사이보그 냥' },
+    { id: 'king', name: '임금님 냥', price: 900, body: '#facc15', stripe: '#ca8a04', belly: '#fef9c3', ear: '#ef4444', eye: '#1e293b', accessory: 'crown', trail: '#fde047', desc: '황금 왕관의 절대자' },
+    { id: 'rainbow', name: '무지개 냥', price: 1200, body: '#ec4899', stripe: '#8b5cf6', belly: '#ffffff', ear: '#fbbf24', eye: '#ffffff', accessory: 'wings', trail: 'rainbow', desc: '천사 날개와 무지개!' }
+];
+
+// 6종의 배경 및 벽 테마 정의
+const THEMES = [
+    {
+        id: 'day', name: '맑은 도심', price: 0,
+        skyTop: '#38bdf8', skyBottom: '#e0f2fe',
+        wallLeft: '#64748b', wallRight: '#475569', wallTrim: '#94a3b8', windowColor: '#fef08a',
+        particleType: 'cloud', hazardColor: '#f43f5e',
+        accent: '#0ea5e9', previewGrad: 'from-sky-400 to-sky-100'
+    },
+    {
+        id: 'sunset', name: '노을빛 저녁', price: 150,
+        skyTop: '#7c2d12', skyBottom: '#fb923c',
+        wallLeft: '#431407', wallRight: '#7c2d12', wallTrim: '#f97316', windowColor: '#fde047',
+        particleType: 'cloudWarm', hazardColor: '#facc15',
+        accent: '#f97316', previewGrad: 'from-orange-800 to-amber-400'
+    },
+    {
+        id: 'cyber', name: '사이버 네온', price: 300,
+        skyTop: '#090221', skyBottom: '#2e1065',
+        wallLeft: '#1e1b4b', wallRight: '#0f172a', wallTrim: '#d946ef', windowColor: '#22d3ee',
+        particleType: 'neon', hazardColor: '#f43f5e',
+        accent: '#d946ef', previewGrad: 'from-indigo-950 via-purple-900 to-fuchsia-600'
+    },
+    {
+        id: 'sakura', name: '벚꽃 마을', price: 400,
+        skyTop: '#f472b6', skyBottom: '#fce7f3',
+        wallLeft: '#831843', wallRight: '#9d174d', wallTrim: '#fbcfe8', windowColor: '#fff1f2',
+        particleType: 'sakura', hazardColor: '#e11d48',
+        accent: '#ec4899', previewGrad: 'from-pink-500 to-rose-100'
+    },
+    {
+        id: 'winter', name: '겨울 왕국', price: 500,
+        skyTop: '#1e3a8a', skyBottom: '#bae6fd',
+        wallLeft: '#334155', wallRight: '#1e293b', wallTrim: '#e0f2fe', windowColor: '#7dd3fc',
+        particleType: 'snow', hazardColor: '#38bdf8',
+        accent: '#0284c7', previewGrad: 'from-blue-900 to-sky-200'
+    },
+    {
+        id: 'space', name: '은하수 우주', price: 750,
+        skyTop: '#020617', skyBottom: '#1e1b4b',
+        wallLeft: '#1e293b', wallRight: '#0f172a', wallTrim: '#38bdf8', windowColor: '#a78bfa',
+        particleType: 'star', hazardColor: '#fb7185',
+        accent: '#818cf8', previewGrad: 'from-slate-950 via-indigo-950 to-violet-800'
+    }
+];
+
+// 8종의 업적 정의
+const ACHIEVEMENTS = [
+    { id: 'alt_30', name: '첫 도약', desc: '한 번의 플레이로 30m 도달', reward: 50, check: (s) => s.bestScore >= 30 },
+    { id: 'alt_100', name: '구름 위를 걷는 냥', desc: '한 번의 플레이로 100m 도달', reward: 150, check: (s) => s.bestScore >= 100 },
+    { id: 'alt_250', name: '하늘의 제왕', desc: '한 번의 플레이로 250m 도달', reward: 400, check: (s) => s.bestScore >= 250 },
+    { id: 'coin_100', name: '생선 수집가', desc: '누적 생선 100개 획득', reward: 80, check: (s) => s.totalCoinsEarned >= 100 },
+    { id: 'coin_500', name: '생선 재벌', desc: '누적 생선 500개 획득', reward: 200, check: (s) => s.totalCoinsEarned >= 500 },
+    { id: 'skin_3', name: '패셔니스타', desc: '고양이 스킨 3종 이상 보유', reward: 100, check: (s) => s.ownedSkins.length >= 3 },
+    { id: 'skin_7', name: '캣 콜렉터', desc: '고양이 스킨 7종 이상 보유', reward: 300, check: (s) => s.ownedSkins.length >= 7 },
+    { id: 'theme_3', name: '여행자 냥이', desc: '배경 테마 3종 이상 보유', reward: 150, check: (s) => s.ownedThemes.length >= 3 }
+];
+
+/* ----------------------------------------------------------------------------
+ * 2. Web Audio API 신시사이저 사운드 매니저 (효과음 & BGM)
+ * ---------------------------------------------------------------------------- */
+
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.bgmInterval = null;
+        this.bgmStep = 0;
+        this.isBgmPlaying = false;
+        // 경쾌한 8비트 스타일 멜로디 (C Major / Pentatonic)
+        this.melody = [523.25, 659.25, 783.99, 659.25, 880.00, 783.99, 659.25, 587.33];
+        this.bass = [130.81, 130.81, 174.61, 174.61, 196.00, 196.00, 164.81, 146.83];
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                this.ctx = new AudioCtx();
+            }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+    }
+
+    setMuted(mute) {
+        this.muted = mute;
+        if (mute) {
+            this.stopBGM();
+        } else if (gameState === GAME_STATES.PLAYING) {
+            this.startBGM();
+        }
+    }
+
+    playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            if (slideTo) {
+                osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+            }
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+    }
+
+    playJump() {
+        this.init();
+        this.playTone(260, 'triangle', 0.14, 0.18, 620);
+    }
+
+    playDoubleJump() {
+        this.init();
+        this.playTone(420, 'sine', 0.16, 0.18, 920);
+        setTimeout(() => this.playTone(620, 'triangle', 0.1, 0.1, 1080), 40);
+    }
+
+    playLand() {
+        this.playTone(120, 'sine', 0.06, 0.08, 60);
+    }
+
+    playCoin() {
+        this.playTone(987.77, 'sine', 0.08, 0.12);
+        setTimeout(() => this.playTone(1318.51, 'sine', 0.14, 0.12), 60);
+    }
+
+    playPowerup() {
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((n, i) => {
+            setTimeout(() => this.playTone(n, 'square', 0.1, 0.06), i * 55);
+        });
+    }
+
+    playShieldBreak() {
+        this.playTone(400, 'sawtooth', 0.25, 0.14, 90);
+    }
+
+    playClick() {
+        this.init();
+        this.playTone(600, 'sine', 0.05, 0.08, 800);
+    }
+
+    playGameOver() {
+        this.stopBGM();
+        this.playTone(300, 'sawtooth', 0.18, 0.12, 220);
+        setTimeout(() => this.playTone(220, 'sawtooth', 0.2, 0.12, 160), 180);
+        setTimeout(() => this.playTone(160, 'sawtooth', 0.35, 0.12, 80), 360);
+    }
+
+    startBGM() {
+        if (this.muted || this.isBgmPlaying) return;
+        this.init();
+        this.isBgmPlaying = true;
+        this.bgmInterval = setInterval(() => {
+            if (this.muted || !this.ctx || gameState !== GAME_STATES.PLAYING) return;
+            const mFreq = this.melody[this.bgmStep % this.melody.length];
+            const bFreq = this.bass[this.bgmStep % this.bass.length];
+            // 부드러운 신스 리드
+            this.playTone(mFreq, 'triangle', 0.16, 0.025);
+            // 리듬감 있는 베이스
+            if (this.bgmStep % 2 === 0) {
+                this.playTone(bFreq, 'sine', 0.22, 0.035);
+            }
+            this.bgmStep++;
+        }, 210);
+    }
+
+    stopBGM() {
+        this.isBgmPlaying = false;
+        if (this.bgmInterval) {
+            clearInterval(this.bgmInterval);
+            this.bgmInterval = null;
+        }
+    }
+}
+
+const sound = new SoundManager();
+
+/* ----------------------------------------------------------------------------
+ * 3. 로컬 스토리지 데이터 저장소
+ * ---------------------------------------------------------------------------- */
+
+const SAVE_KEY = 'catjump_deluxe_save_v1';
+
+let saveData = {
+    coins: 100, // 시작 시 100 생선 보너스
+    totalCoinsEarned: 100,
+    bestScore: 0,
+    ownedSkins: ['cheese'],
+    equippedSkin: 'cheese',
+    ownedThemes: ['day'],
+    equippedTheme: 'day',
+    claimedAchievements: [],
+    muted: false
+};
+
+function loadSaveData() {
+    try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            saveData = { ...saveData, ...parsed };
+            sound.setMuted(saveData.muted);
+        }
+    } catch (e) {
+        console.warn('저장 데이터를 불러오지 못했습니다.');
+    }
+}
+
+function persistSaveData() {
+    try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+    } catch (e) {}
+}
+
+/* ----------------------------------------------------------------------------
+ * 4. 캔버스 및 전역 게임 변수 설정
+ * ---------------------------------------------------------------------------- */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const wrapper = document.getElementById('game-wrapper');
+
+let width = 400;
+let height = 700;
+let wallWidth = 42;
+let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+function resizeCanvas() {
+    const rect = wrapper.getBoundingClientRect();
+    width = rect.width;
+    height = rect.height;
+    wallWidth = Math.max(32, Math.min(50, Math.floor(width * 0.11)));
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+// 게임 상태 및 물리 변수
+let gameState = GAME_STATES.MENU;
+let cameraY = 0;
+let highestY = 0;
+let currentScore = 0; // 고도 (m)
+let runCoins = 0;
+let combo = 0;
+let comboTimer = 0;
+let hazardY = 0; // 아래에서 추격하는 레이저/용암 Y좌표 (월드 좌표)
+let lastSpawnY = 0;
+let challengeEndY = -99999;
+let isRevivedThisRun = false;
+let screenShake = 0;
+let globalTime = 0;
+
+// 고양이 플레이어 객체
+const player = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    size: 38,
+    side: 'left', // 'left', 'right', 'air'
+    jumpsLeft: 2,
+    rotation: 0,
+    squashX: 1,
+    squashY: 1,
+    facing: 1, // 1: 우측 바라봄, -1: 좌측 바라봄
+    // 파워업 상태
+    shield: false,
+    rocketTimer: 0,
+    magnetTimer: 0,
+    trail: []
+};
+
+// 월드 오브젝트 배열
+let obstacles = [];
+let items = [];
+let particles = [];
+let bgElements = [];
+let floatingTexts = [];
+
+/* ----------------------------------------------------------------------------
+ * 5. 배경 시차(Parallax) 요소 초기화 및 업데이트
+ * ---------------------------------------------------------------------------- */
+
+function getCurrentTheme() {
+    return THEMES.find(t => t.id === saveData.equippedTheme) || THEMES[0];
+}
+
+function getCurrentSkin() {
+    return CAT_SKINS.find(s => s.id === saveData.equippedSkin) || CAT_SKINS[0];
+}
+
+function initBgElements() {
+    bgElements = [];
+    for (let i = 0; i < 28; i++) {
+        bgElements.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            size: 4 + Math.random() * 18,
+            speed: 0.2 + Math.random() * 0.6,
+            alpha: 0.2 + Math.random() * 0.6,
+            phase: Math.random() * Math.PI * 2
+        });
+    }
+}
+
+/* ----------------------------------------------------------------------------
+ * 6. 게임 초기화 및 장애물/아이템 절차적 생성기
+ * ---------------------------------------------------------------------------- */
+
+function resetGame() {
+    cameraY = 0;
+    currentScore = 0;
+    runCoins = 0;
+    combo = 0;
+    comboTimer = 0;
+    screenShake = 0;
+    isRevivedThisRun = false;
+    challengeEndY = 999999; // 비활성
+
+    player.size = Math.max(32, Math.min(42, width * 0.095));
+    player.x = wallWidth;
+    player.y = height * 0.65;
+    highestY = player.y;
+    player.vx = 0;
+    player.vy = 0;
+    player.side = 'left';
+    player.jumpsLeft = 2;
+    player.facing = 1;
+    player.rotation = 0;
+    player.squashX = 1;
+    player.squashY = 1;
+    player.shield = false;
+    player.rocketTimer = 0;
+    player.magnetTimer = 0;
+    player.trail = [];
+
+    // 추격 레이저는 화면 아래에서 시작
+    hazardY = player.y + 420;
+
+    obstacles = [];
+    items = [];
+    particles = [];
+    floatingTexts = [];
+    lastSpawnY = player.y - 220;
+
+    // 초기 안전 구간 코인 및 장애물 미리 생성
+    for (let i = 0; i < 8; i++) {
+        spawnChunk(lastSpawnY);
+        lastSpawnY -= (150 + Math.random() * 55);
+    }
+
+    updateHUD();
+}
+
+function spawnChunk(y) {
+    // 고도에 따른 난이도 상승 계수 (0.0 ~ 1.0)
+    const altitude = Math.max(0, Math.floor((height * 0.65 - y) / 28));
+    const difficulty = Math.min(1, altitude / 220);
+
+    // 챌린지(보너스) 구간 체크 (매 80m마다 15m 길이)
+    const inChallenge = (altitude > 40 && altitude % 80 >= 0 && altitude % 80 < 15);
+    if (inChallenge) {
+        challengeEndY = y - 100;
+        // 코인 아치 대량 배치
+        const centerX = width / 2;
+        for (let i = 0; i < 5; i++) {
+            const angle = (i / 4) * Math.PI;
+            items.push({
+                type: 'coin',
+                x: centerX + Math.cos(angle) * (width * 0.25),
+                y: y - Math.sin(angle) * 65,
+                radius: 12,
+                collected: false,
+                bobPhase: Math.random() * Math.PI * 2
+            });
+        }
+        return;
+    }
+
+    const r = Math.random();
+
+    // 1) 벽 가시 (Spike)
+    if (r < 0.45) {
+        const side = Math.random() < 0.5 ? 'left' : 'right';
+        const spikeCount = 2 + Math.floor(Math.random() * (2 + difficulty * 2));
+        obstacles.push({
+            type: 'spike',
+            side: side,
+            y: y,
+            count: spikeCount,
+            height: spikeCount * 22,
+            width: 22
+        });
+
+        // 반대편 벽 근처에 유도 코인 생성
+        const oppX = side === 'left' ? width - wallWidth - 36 : wallWidth + 36;
+        if (Math.random() < 0.75) {
+            for (let k = 0; k < 2; k++) {
+                items.push({
+                    type: 'coin',
+                    x: oppX,
+                    y: y - 15 + k * 34,
+                    radius: 11,
+                    collected: false,
+                    bobPhase: Math.random() * 6
+                });
+            }
+        }
+    }
+    // 2) 공중 움직이는 드론/새 (Drone)
+    else if (r < 0.72) {
+        const minX = wallWidth + 38;
+        const maxX = width - wallWidth - 38;
+        obstacles.push({
+            type: 'drone',
+            x: minX + Math.random() * (maxX - minX),
+            y: y,
+            width: 44,
+            height: 24,
+            vx: (1.5 + difficulty * 2.4) * (Math.random() < 0.5 ? 1 : -1),
+            minX: minX,
+            maxX: maxX,
+            wingPhase: 0
+        });
+        // 중앙 코인
+        items.push({
+            type: 'coin',
+            x: width / 2,
+            y: y - 48,
+            radius: 11,
+            collected: false,
+            bobPhase: Math.random() * 6
+        });
+    }
+    // 3) 밟을 수 있는 미니 발판 / 부서지는 발판
+    else {
+        const pw = 76;
+        const px = wallWidth + 24 + Math.random() * (width - wallWidth * 2 - pw - 48);
+        obstacles.push({
+            type: 'platform',
+            x: px,
+            y: y,
+            width: pw,
+            height: 14,
+            broken: false,
+            breakTimer: 0
+        });
+        items.push({
+            type: 'coin',
+            x: px + pw / 2,
+            y: y - 34,
+            radius: 11,
+            collected: false,
+            bobPhase: Math.random() * 6
+        });
+    }
+
+    // 4) 파워업 아이템 (일정 확률)
+    if (Math.random() < 0.12) {
+        const pRand = Math.random();
+        let pType = 'shield';
+        if (pRand < 0.36) pType = 'shield';
+        else if (pRand < 0.72) pType = 'magnet';
+        else pType = 'rocket';
+
+        items.push({
+            type: pType,
+            x: wallWidth + 45 + Math.random() * (width - wallWidth * 2 - 90),
+            y: y - 65,
+            radius: 16,
+            collected: false,
+            bobPhase: Math.random() * Math.PI * 2
+        });
+    }
+}
+
+/* ----------------------------------------------------------------------------
+ * 7. 파티클 & 플로팅 텍스트 이펙트
+ * ---------------------------------------------------------------------------- */
+
+function spawnParticles(x, y, color, count = 8, speed = 4, size = 4) {
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spd = (0.4 + Math.random() * 0.8) * speed;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd,
+            life: 1,
+            decay: 0.025 + Math.random() * 0.03,
+            color,
+            size: size * (0.6 + Math.random() * 0.7)
+        });
+    }
+}
+
+function addFloatingText(x, y, text, color = '#fde047') {
+    floatingTexts.push({
+        x, y, text, color,
+        life: 1,
+        vy: -1.8
+    });
+}
+
+/* ----------------------------------------------------------------------------
+ * 8. 플레이어 점프 및 조작 입력 처리
+ * ---------------------------------------------------------------------------- */
+
+function performJump() {
+    if (gameState !== GAME_STATES.PLAYING) return;
+    if (player.rocketTimer > 0) return; // 로켓 부스트 중에는 자동 상승
+
+    if (player.jumpsLeft > 0) {
+        const isDouble = (player.jumpsLeft === 1 && player.side === 'air');
+        const jumpSpeedX = width * 0.0215; // 화면 너비에 비례한 수평 점프 속도
+
+        if (player.side === 'left') {
+            player.vx = jumpSpeedX;
+            player.facing = 1;
+            player.side = 'air';
+        } else if (player.side === 'right') {
+            player.vx = -jumpSpeedX;
+            player.facing = -1;
+            player.side = 'air';
+        } else {
+            // 공중 2단 점프 시 진행 방향 반전
+            player.facing *= -1;
+            player.vx = player.facing * jumpSpeedX * 1.05;
+        }
+
+        player.vy = isDouble ? -12.6 : -13.4;
+        player.jumpsLeft--;
+
+        // 스쿼시 & 스트레치
+        player.squashX = 0.78;
+        player.squashY = 1.28;
+
+        const skin = getCurrentSkin();
+        const trailCol = skin.trail === 'rainbow' ? '#f472b6' : skin.trail;
+        if (isDouble) {
+            sound.playDoubleJump();
+            spawnParticles(player.x + player.size / 2, player.y + player.size / 2, trailCol, 12, 4.5, 5);
+        } else {
+            sound.playJump();
+            spawnParticles(player.x + player.size / 2, player.y + player.size, '#ffffff', 7, 3, 4);
+        }
+    }
+}
+
+// 터치 / 마우스 클릭 이벤트
+canvas.addEventListener('pointerdown', (e) => {
+    if (gameState === GAME_STATES.PLAYING) {
+        e.preventDefault();
+        performJump();
+    }
+});
+
+// 키보드 이벤트
+window.addEventListener('keydown', (e) => {
+    if (['Space', 'ArrowUp', 'KeyW', 'KeyZ', 'KeyX', 'KeyA', 'KeyD'].includes(e.code)) {
+        if (gameState === GAME_STATES.PLAYING) {
+            e.preventDefault();
+            performJump();
+        } else if (gameState === GAME_STATES.MENU && e.code === 'Space') {
+            e.preventDefault();
+            startGame();
+        } else if (gameState === GAME_STATES.GAMEOVER && e.code === 'Space') {
+            e.preventDefault();
+            startGame();
+        }
+    } else if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (gameState === GAME_STATES.PLAYING) pauseGame();
+        else if (gameState === GAME_STATES.PAUSED) resumeGame();
+    }
+});
+
+/* ----------------------------------------------------------------------------
+ * 9. 게임 루프 업데이트 (물리, 충돌, 아이템, 카메라, 추격)
+ * ---------------------------------------------------------------------------- */
+
+function update(dt) {
+    globalTime += dt;
+
+    // 메뉴 화면에서는 데모 고양이 자동 점프
+    if (gameState === GAME_STATES.MENU) {
+        cameraY -= 1.2;
+        bgElements.forEach(el => {
+            el.y += el.speed * 0.5;
+            if (el.y > height + 20) {
+                el.y = -20;
+                el.x = Math.random() * width;
+            }
+        });
+        return;
+    }
+
+    if (gameState !== GAME_STATES.PLAYING) return;
+
+    // 콤보 타이머
+    if (comboTimer > 0) {
+        comboTimer -= dt;
+        if (comboTimer <= 0) combo = 0;
+    }
+
+    // 화면 흔들림 감쇠
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 25);
+
+    // 스쿼시 & 스트레치 복원
+    player.squashX += (1 - player.squashX) * 0.18;
+    player.squashY += (1 - player.squashY) * 0.18;
+
+    // 파워업 타이머 업데이트
+    if (player.magnetTimer > 0) player.magnetTimer -= dt;
+
+    // 로켓 부스터 상태 처리
+    if (player.rocketTimer > 0) {
+        player.rocketTimer -= dt;
+        player.vy = -19;
+        player.vx = (width / 2 - player.size / 2 - player.x) * 0.15;
+        player.side = 'air';
+        spawnParticles(player.x + player.size / 2, player.y + player.size, '#f97316', 2, 3, 5);
+        spawnParticles(player.x + player.size / 2, player.y + player.size, '#fde047', 1, 2, 4);
+    } else {
+        // 일반 중력 및 벽 미끄러짐 물리
+        if (player.side === 'air') {
+            player.vy += 0.56; // 중력
+            player.rotation += player.facing * 0.14;
+        } else {
+            // 벽에 붙어 있을 때 천천히 미끄러짐
+            player.vy = Math.min(player.vy + 0.15, 2.1);
+            player.rotation = 0;
+        }
+    }
+
+    // 위치 이동
+    player.x += player.vx;
+    player.y += player.vy;
+
+    // 이동 궤적(트레일) 저장
+    player.trail.push({ x: player.x + player.size / 2, y: player.y + player.size / 2, alpha: 0.7 });
+    if (player.trail.length > 9) player.trail.shift();
+
+    // 좌우 벽 충돌 체크
+    if (player.rocketTimer <= 0) {
+        if (player.x <= wallWidth) {
+            if (player.side !== 'left') {
+                player.x = wallWidth;
+                player.vx = 0;
+                player.vy = 0;
+                player.side = 'left';
+                player.facing = 1;
+                player.jumpsLeft = 2;
+                player.squashX = 1.25;
+                player.squashY = 0.78;
+                sound.playLand();
+                spawnParticles(wallWidth, player.y + player.size / 2, '#e2e8f0', 6, 2.5, 3);
+            }
+        } else if (player.x + player.size >= width - wallWidth) {
+            if (player.side !== 'right') {
+                player.x = width - wallWidth - player.size;
+                player.vx = 0;
+                player.vy = 0;
+                player.side = 'right';
+                player.facing = -1;
+                player.jumpsLeft = 2;
+                player.squashX = 1.25;
+                player.squashY = 0.78;
+                sound.playLand();
+                spawnParticles(width - wallWidth, player.y + player.size / 2, '#e2e8f0', 6, 2.5, 3);
+            }
+        }
+    }
+
+    // 최고 높이 및 점수(m) 업데이트
+    if (player.y < highestY) {
+        highestY = player.y;
+        currentScore = Math.floor((height * 0.65 - highestY) / 28);
+    }
+
+    // 카메라 부드럽게 추격
+    const targetCamY = player.y - height * 0.56;
+    if (targetCamY < cameraY) {
+        cameraY += (targetCamY - cameraY) * 0.14;
+    }
+
+    // 아래에서 올라오는 레이저/용암 추격 속도 (고도에 따라 증가)
+    const hazardSpeed = 1.15 + Math.min(2.6, currentScore * 0.009);
+    hazardY -= hazardSpeed;
+    // 너무 멀어지지 않도록 최대 거리 보정
+    if (hazardY > cameraY + height + 180) {
+        hazardY = cameraY + height + 180;
+    }
+
+    // 새로운 장애물 계속 생성
+    while (lastSpawnY > cameraY - height * 0.6) {
+        spawnChunk(lastSpawnY);
+        const gap = Math.max(125, 195 - Math.min(55, currentScore * 0.25));
+        lastSpawnY -= (gap + Math.random() * 45);
+    }
+
+    // 장애물 업데이트 및 충돌 판정
+    const px = player.x + 6;
+    const py = player.y + 6;
+    const pw = player.size - 12;
+    const ph = player.size - 12;
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+
+        if (obs.type === 'drone') {
+            obs.x += obs.vx;
+            obs.wingPhase += 0.3;
+            if (obs.x < obs.minX || obs.x + obs.width > obs.maxX) {
+                obs.vx *= -1;
+            }
+            if (player.rocketTimer <= 0 && rectOverlap(px, py, pw, ph, obs.x + 4, obs.y + 4, obs.width - 8, obs.height - 8)) {
+                handlePlayerHit();
+                if (gameState !== GAME_STATES.PLAYING) return;
+                obstacles.splice(i, 1);
+                continue;
+            }
+        } else if (obs.type === 'spike') {
+            const sx = obs.side === 'left' ? wallWidth : width - wallWidth - obs.width;
+            if (player.rocketTimer <= 0 && rectOverlap(px, py, pw, ph, sx, obs.y + 4, obs.width - 4, obs.height - 8)) {
+                handlePlayerHit();
+                if (gameState !== GAME_STATES.PLAYING) return;
+                obstacles.splice(i, 1);
+                continue;
+            }
+        } else if (obs.type === 'platform' && !obs.broken) {
+            // 위에서 떨어지며 발판에 닿을 때 튕겨오름
+            if (player.vy > 0 && rectOverlap(px, py + ph - 8, pw, 12, obs.x, obs.y, obs.width, obs.height)) {
+                player.vy = -14.2;
+                player.jumpsLeft = 2;
+                player.squashX = 1.2;
+                player.squashY = 0.8;
+                obs.broken = true;
+                sound.playJump();
+                spawnParticles(obs.x + obs.width / 2, obs.y, '#cbd5e1', 8, 3, 4);
+                addFloatingText(obs.x + obs.width / 2, obs.y - 10, 'JUMP!', '#38bdf8');
+            }
+        }
+
+        // 화면 아래로 사라진 장애물 제거
+        if (obs.y > cameraY + height + 150) {
+            obstacles.splice(i, 1);
+        }
+    }
+
+    // 아이템 업데이트 및 획득 판정
+    const pCenterX = player.x + player.size / 2;
+    const pCenterY = player.y + player.size / 2;
+
+    for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.bobPhase += 0.08;
+
+        // 자석 효과: 코인 끌어당김
+        if (it.type === 'coin' && player.magnetTimer > 0) {
+            const dx = pCenterX - it.x;
+            const dy = pCenterY - it.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 190 && dist > 1) {
+                it.x += (dx / dist) * 9.5;
+                it.y += (dy / dist) * 9.5;
+            }
+        }
+
+        const dist = Math.hypot(pCenterX - it.x, pCenterY - it.y);
+        if (dist < player.size * 0.55 + it.radius) {
+            if (it.type === 'coin') {
+                combo++;
+                comboTimer = 2.2;
+                const bonus = (globalTime < challengeEndY ? 2 : 1);
+                runCoins += bonus;
+                saveData.coins += bonus;
+                saveData.totalCoinsEarned += bonus;
+                sound.playCoin();
+                spawnParticles(it.x, it.y, '#fde047', 6, 3.5, 4);
+                addFloatingText(it.x, it.y - 8, combo >= 3 ? `+${bonus} x${combo}` : `+${bonus}`, '#fde047');
+            } else if (it.type === 'shield') {
+                player.shield = true;
+                sound.playPowerup();
+                spawnParticles(it.x, it.y, '#38bdf8', 14, 5, 5);
+                addFloatingText(it.x, it.y - 12, '방어막!', '#38bdf8');
+            } else if (it.type === 'magnet') {
+                player.magnetTimer = 8.0;
+                sound.playPowerup();
+                spawnParticles(it.x, it.y, '#f472b6', 14, 5, 5);
+                addFloatingText(it.x, it.y - 12, '자석 ON!', '#f472b6');
+            } else if (it.type === 'rocket') {
+                player.rocketTimer = 2.4;
+                sound.playPowerup();
+                spawnParticles(it.x, it.y, '#fb923c', 18, 6, 6);
+                addFloatingText(it.x, it.y - 12, '로켓 부스트!', '#fb923c');
+            }
+            items.splice(i, 1);
+            continue;
+        }
+
+        if (it.y > cameraY + height + 100) {
+            items.splice(i, 1);
+        }
+    }
+
+    // 아래 추격 레이저 충돌 판정
+    if (player.y + player.size > hazardY && player.rocketTimer <= 0) {
+        triggerGameOver();
+        return;
+    }
+
+    // 파티클 & 플로팅 텍스트 업데이트
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= p.decay;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy;
+        ft.life -= 0.025;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    updateHUD();
+}
+
+function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function handlePlayerHit() {
+    if (player.shield) {
+        player.shield = false;
+        screenShake = 8;
+        sound.playShieldBreak();
+        spawnParticles(player.x + player.size / 2, player.y + player.size / 2, '#38bdf8', 20, 6, 5);
+        addFloatingText(player.x + player.size / 2, player.y - 10, '방어막 파괴!', '#38bdf8');
+    } else {
+        triggerGameOver();
+    }
+}
+
+function triggerGameOver() {
+    gameState = GAME_STATES.GAMEOVER;
+    screenShake = 14;
+    sound.playGameOver();
+    spawnParticles(player.x + player.size / 2, player.y + player.size / 2, '#f43f5e', 24, 7, 5);
+
+    const isNewBest = currentScore > saveData.bestScore;
+    if (isNewBest) {
+        saveData.bestScore = currentScore;
+    }
+    persistSaveData();
+    checkAchievements();
+
+    // UI 전환
+    document.getElementById('hud-overlay').classList.add('hidden');
+    document.getElementById('challenge-banner').classList.add('hidden');
+    document.getElementById('gameover-overlay').classList.remove('hidden');
+    document.getElementById('go-score').textContent = `${currentScore}m`;
+    document.getElementById('go-best').textContent = `${saveData.bestScore}m`;
+    document.getElementById('go-coins').textContent = `${runCoins}`;
+    document.getElementById('new-record-badge').classList.toggle('hidden', !isNewBest);
+
+    const reviveBtn = document.getElementById('btn-revive');
+    reviveBtn.disabled = isRevivedThisRun || saveData.coins < 50;
+}
+
+/* ----------------------------------------------------------------------------
+ * 10. 렌더링 엔진 (테마 배경, 벽, 장애물, 아이템, 14종 고양이 스킨)
+ * ---------------------------------------------------------------------------- */
+
+function render() {
+    const theme = getCurrentTheme();
+
+    ctx.save();
+    if (screenShake > 0) {
+        ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+    }
+
+    // 1. 하늘 배경 그라데이션
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+    skyGrad.addColorStop(0, theme.skyTop);
+    skyGrad.addColorStop(1, theme.skyBottom);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // 2. 시차 배경 요소 (구름, 별, 벚꽃, 눈송이, 네온)
+    drawParallaxBackground(theme);
+
+    // 3. 월드 좌표계 변환 시작
+    ctx.save();
+    ctx.translate(0, -cameraY);
+
+    // 좌우 건물 벽 그리기
+    drawWalls(theme);
+
+    if (gameState !== GAME_STATES.MENU) {
+        // 장애물 그리기
+        drawObstacles(theme);
+
+        // 아이템 그리기
+        drawItems();
+
+        // 트레일 & 고양이 캐릭터
+        drawPlayerTrail();
+        drawCatCharacter(
+            ctx,
+            player.x + player.size / 2,
+            player.y + player.size / 2,
+            player.size,
+            getCurrentSkin(),
+            player.facing,
+            player.rotation,
+            player.squashX,
+            player.squashY,
+            player.shield
+        );
+
+        // 아래 추격 레이저/용암
+        drawHazard(theme);
+
+        // 파티클 & 플로팅 텍스트
+        drawParticles();
+        drawFloatingTexts();
+    } else {
+        // 메뉴 화면 데모 고양이 (벽 사이를 통통 뛰는 연출)
+        const demoX = width / 2 + Math.sin(globalTime * 2.2) * (width * 0.25);
+        const demoY = cameraY + height * 0.62 - Math.abs(Math.sin(globalTime * 4.4)) * 55;
+        const demoFacing = Math.cos(globalTime * 2.2) >= 0 ? 1 : -1;
+        drawCatCharacter(ctx, demoX, demoY, 58, getCurrentSkin(), demoFacing, Math.sin(globalTime * 4.4) * 0.15, 1, 1, false);
+    }
+
+    ctx.restore();
+    ctx.restore();
+}
+
+function drawParallaxBackground(theme) {
+    bgElements.forEach(el => {
+        const yPos = ((el.y - cameraY * el.speed) % (height + 40) + (height + 40)) % (height + 40) - 20;
+        const xPos = el.x + Math.sin(globalTime + el.phase) * (theme.particleType === 'sakura' || theme.particleType === 'snow' ? 18 : 4);
+
+        ctx.save();
+        ctx.globalAlpha = el.alpha;
+
+        if (theme.particleType === 'cloud' || theme.particleType === 'cloudWarm') {
+            ctx.fillStyle = theme.particleType === 'cloudWarm' ? '#fed7aa' : '#ffffff';
+            ctx.beginPath();
+            ctx.arc(xPos, yPos, el.size, 0, Math.PI * 2);
+            ctx.arc(xPos + el.size * 0.8, yPos + 4, el.size * 0.75, 0, Math.PI * 2);
+            ctx.arc(xPos - el.size * 0.7, yPos + 5, el.size * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (theme.particleType === 'star') {
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.arc(xPos, yPos, Math.max(1.5, el.size * 0.18), 0, Math.PI * 2);
+            ctx.fill();
+        } else if (theme.particleType === 'snow') {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(xPos, yPos, Math.max(2, el.size * 0.25), 0, Math.PI * 2);
+            ctx.fill();
+        } else if (theme.particleType === 'sakura') {
+            ctx.fillStyle = '#fbcfe8';
+            ctx.translate(xPos, yPos);
+            ctx.rotate(globalTime + el.phase);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, el.size * 0.4, el.size * 0.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (theme.particleType === 'neon') {
+            ctx.strokeStyle = '#d946ef';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(xPos, yPos, el.size * 1.2, el.size * 1.2);
+        }
+
+        ctx.restore();
+    });
+}
+
+function drawWalls(theme) {
+    const startY = Math.floor(cameraY / 60) * 60 - 60;
+    const endY = cameraY + height + 120;
+
+    // 좌측 벽
+    ctx.fillStyle = theme.wallLeft;
+    ctx.fillRect(0, startY, wallWidth, endY - startY);
+    // 우측 벽
+    ctx.fillStyle = theme.wallRight;
+    ctx.fillRect(width - wallWidth, startY, wallWidth, endY - startY);
+
+    // 벽 안쪽 테두리 하이라이트
+    ctx.fillStyle = theme.wallTrim;
+    ctx.fillRect(wallWidth - 4, startY, 4, endY - startY);
+    ctx.fillRect(width - wallWidth, startY, 4, endY - startY);
+
+    // 빌딩 창문 패턴
+    ctx.fillStyle = theme.windowColor;
+    for (let y = startY; y < endY; y += 60) {
+        const isLit = Math.abs(Math.sin(y * 0.13)) > 0.35;
+        ctx.globalAlpha = isLit ? 0.85 : 0.2;
+        ctx.fillRect(10, y + 12, wallWidth - 22, 24);
+        ctx.fillRect(width - wallWidth + 12, y + 12, wallWidth - 22, 24);
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawObstacles(theme) {
+    obstacles.forEach(obs => {
+        if (obs.type === 'spike') {
+            const x = obs.side === 'left' ? wallWidth : width - wallWidth;
+            const dir = obs.side === 'left' ? 1 : -1;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < obs.count; i++) {
+                const sy = obs.y + i * 22;
+                ctx.beginPath();
+                ctx.moveTo(x, sy);
+                ctx.lineTo(x + dir * obs.width, sy + 11);
+                ctx.lineTo(x, sy + 22);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                // 가시 끝 붉은 경고 포인트
+                ctx.fillStyle = theme.hazardColor;
+                ctx.beginPath();
+                ctx.moveTo(x + dir * (obs.width * 0.55), sy + 6);
+                ctx.lineTo(x + dir * obs.width, sy + 11);
+                ctx.lineTo(x + dir * (obs.width * 0.55), sy + 16);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = '#e2e8f0';
+            }
+        } else if (obs.type === 'drone') {
+            ctx.save();
+            ctx.translate(obs.x + obs.width / 2, obs.y + obs.height / 2);
+            const flap = Math.sin(obs.wingPhase) * 6;
+            // 날개
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(-obs.width / 2 - 4, -obs.height / 2 + flap, 14, 5);
+            ctx.fillRect(obs.width / 2 - 10, -obs.height / 2 + flap, 14, 5);
+            // 몸체
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.roundRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height, 8);
+            ctx.fill();
+            // 붉은 눈(센서)
+            ctx.fillStyle = '#f43f5e';
+            ctx.beginPath();
+            ctx.arc(obs.vx > 0 ? 10 : -10, 0, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        } else if (obs.type === 'platform' && !obs.broken) {
+            ctx.fillStyle = '#38bdf8';
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(obs.x, obs.y, obs.width, obs.height, 6);
+            ctx.fill();
+            ctx.stroke();
+            // 위쪽 화살표 표시
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('▲', obs.x + obs.width / 2, obs.y + 11);
+        }
+    });
+}
+
+function drawItems() {
+    items.forEach(it => {
+        const y = it.y + Math.sin(it.bobPhase) * 5;
+        ctx.save();
+        ctx.translate(it.x, y);
+
+        if (it.type === 'coin') {
+            // 황금 생선 코인
+            ctx.fillStyle = '#fbbf24';
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, it.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(-3, -3, it.radius * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (it.type === 'shield') {
+            ctx.fillStyle = '#0ea5e9';
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, it.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 15px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🛡', 0, 1);
+        } else if (it.type === 'magnet') {
+            ctx.fillStyle = '#ec4899';
+            ctx.strokeStyle = '#fce7f3';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, it.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 15px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🧲', 0, 1);
+        } else if (it.type === 'rocket') {
+            ctx.fillStyle = '#f97316';
+            ctx.strokeStyle = '#ffedd5';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, it.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 15px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🚀', 0, 1);
+        }
+
+        ctx.restore();
+    });
+}
+
+function drawPlayerTrail() {
+    const skin = getCurrentSkin();
+    player.trail.forEach((t, idx) => {
+        const ratio = (idx + 1) / player.trail.length;
+        ctx.save();
+        ctx.globalAlpha = ratio * 0.45;
+        if (skin.trail === 'rainbow') {
+            const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7'];
+            ctx.fillStyle = colors[idx % colors.length];
+        } else {
+            ctx.fillStyle = skin.trail;
+        }
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, (player.size * 0.42) * ratio, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+}
+
+/**
+ * 14종의 고양이 스킨을 절차적 벡터 그래픽으로 그려주는 핵심 함수
+ * (게임 본편 & 상점 미리보기 캔버스 모두에서 재사용!)
+ */
+function drawCatCharacter(targetCtx, cx, cy, size, skin, facing = 1, rotation = 0, sqX = 1, sqY = 1, hasShield = false) {
+    targetCtx.save();
+    targetCtx.translate(cx, cy);
+    targetCtx.rotate(rotation);
+    targetCtx.scale(facing * sqX, sqY);
+
+    const r = size / 2;
+
+    // 무지개 날개 등 뒤쪽 액세서리
+    if (skin.accessory === 'wings') {
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.strokeStyle = '#cbd5e1';
+        targetCtx.lineWidth = 1.5;
+        targetCtx.beginPath();
+        targetCtx.ellipse(-r * 0.85, 0, r * 0.45, r * 0.25, -0.4, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+    }
+
+    // 귀 (좌/우)
+    targetCtx.fillStyle = skin.body;
+    targetCtx.strokeStyle = 'rgba(0,0,0,0.35)';
+    targetCtx.lineWidth = 2;
+    // 왼쪽 귀
+    targetCtx.beginPath();
+    targetCtx.moveTo(-r * 0.8, -r * 0.2);
+    targetCtx.lineTo(-r * 0.9, -r * 1.15);
+    targetCtx.lineTo(-r * 0.15, -r * 0.7);
+    targetCtx.closePath();
+    targetCtx.fill();
+    targetCtx.stroke();
+    // 오른쪽 귀
+    targetCtx.beginPath();
+    targetCtx.moveTo(r * 0.8, -r * 0.2);
+    targetCtx.lineTo(r * 0.9, -r * 1.15);
+    targetCtx.lineTo(r * 0.15, -r * 0.7);
+    targetCtx.closePath();
+    targetCtx.fill();
+    targetCtx.stroke();
+
+    // 귀 안쪽 색상
+    targetCtx.fillStyle = skin.ear;
+    targetCtx.beginPath();
+    targetCtx.moveTo(-r * 0.65, -r * 0.35);
+    targetCtx.lineTo(-r * 0.72, -r * 0.9);
+    targetCtx.lineTo(-r * 0.3, -r * 0.62);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    targetCtx.beginPath();
+    targetCtx.moveTo(r * 0.65, -r * 0.35);
+    targetCtx.lineTo(r * 0.72, -r * 0.9);
+    targetCtx.lineTo(r * 0.3, -r * 0.62);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    // 몸통/얼굴
+    targetCtx.fillStyle = skin.body;
+    targetCtx.beginPath();
+    targetCtx.roundRect(-r, -r * 0.85, size, size * 0.92, r * 0.55);
+    targetCtx.fill();
+    targetCtx.stroke();
+
+    // 배/주둥이 무늬
+    targetCtx.fillStyle = skin.belly;
+    targetCtx.beginPath();
+    targetCtx.ellipse(r * 0.12, r * 0.28, r * 0.6, r * 0.42, 0, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    // 이마 줄무늬
+    targetCtx.fillStyle = skin.stripe;
+    targetCtx.fillRect(-r * 0.12, -r * 0.82, r * 0.24, r * 0.32);
+
+    // 눈
+    targetCtx.fillStyle = skin.eye;
+    targetCtx.beginPath();
+    targetCtx.arc(-r * 0.25, -r * 0.08, r * 0.15, 0, Math.PI * 2);
+    targetCtx.arc(r * 0.38, -r * 0.08, r * 0.15, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    // 눈 반짝임
+    if (skin.id !== 'robo') {
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.beginPath();
+        targetCtx.arc(-r * 0.2, -r * 0.13, r * 0.055, 0, Math.PI * 2);
+        targetCtx.arc(r * 0.43, -r * 0.13, r * 0.055, 0, Math.PI * 2);
+        targetCtx.fill();
+    }
+
+    // 코
+    targetCtx.fillStyle = '#f472b6';
+    targetCtx.beginPath();
+    targetCtx.arc(r * 0.12, r * 0.1, r * 0.09, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    // 액세서리별 추가 드로잉
+    if (skin.accessory === 'bowtie') {
+        targetCtx.fillStyle = '#ef4444';
+        targetCtx.beginPath();
+        targetCtx.moveTo(r * 0.12, r * 0.55);
+        targetCtx.lineTo(-r * 0.25, r * 0.4);
+        targetCtx.lineTo(-r * 0.25, r * 0.7);
+        targetCtx.closePath();
+        targetCtx.fill();
+        targetCtx.beginPath();
+        targetCtx.moveTo(r * 0.12, r * 0.55);
+        targetCtx.lineTo(r * 0.49, r * 0.4);
+        targetCtx.lineTo(r * 0.49, r * 0.7);
+        targetCtx.closePath();
+        targetCtx.fill();
+    } else if (skin.accessory === 'headband') {
+        targetCtx.fillStyle = '#dc2626';
+        targetCtx.fillRect(-r, -r * 0.48, size, r * 0.22);
+    } else if (skin.accessory === 'crown') {
+        targetCtx.fillStyle = '#facc15';
+        targetCtx.strokeStyle = '#a16207';
+        targetCtx.lineWidth = 1.5;
+        targetCtx.beginPath();
+        targetCtx.moveTo(-r * 0.45, -r * 0.8);
+        targetCtx.lineTo(-r * 0.5, -r * 1.35);
+        targetCtx.lineTo(-r * 0.15, -r * 1.05);
+        targetCtx.lineTo(0, -r * 1.4);
+        targetCtx.lineTo(r * 0.15, -r * 1.05);
+        targetCtx.lineTo(r * 0.5, -r * 1.35);
+        targetCtx.lineTo(r * 0.45, -r * 0.8);
+        targetCtx.closePath();
+        targetCtx.fill();
+        targetCtx.stroke();
+    } else if (skin.accessory === 'halo') {
+        targetCtx.strokeStyle = '#fde047';
+        targetCtx.lineWidth = 2.5;
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, -r * 1.25, r * 0.5, r * 0.14, 0, 0, Math.PI * 2);
+        targetCtx.stroke();
+    } else if (skin.accessory === 'wizardhat') {
+        targetCtx.fillStyle = '#5b21b6';
+        targetCtx.beginPath();
+        targetCtx.moveTo(-r * 0.75, -r * 0.78);
+        targetCtx.lineTo(0, -r * 1.75);
+        targetCtx.lineTo(r * 0.75, -r * 0.78);
+        targetCtx.closePath();
+        targetCtx.fill();
+    } else if (skin.accessory === 'eyepatch') {
+        targetCtx.fillStyle = '#0f172a';
+        targetCtx.beginPath();
+        targetCtx.arc(-r * 0.25, -r * 0.08, r * 0.2, 0, Math.PI * 2);
+        targetCtx.fill();
+    } else if (skin.accessory === 'antenna') {
+        targetCtx.strokeStyle = '#22d3ee';
+        targetCtx.lineWidth = 2.5;
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, -r * 0.85);
+        targetCtx.lineTo(0, -r * 1.35);
+        targetCtx.stroke();
+        targetCtx.fillStyle = '#f43f5e';
+        targetCtx.beginPath();
+        targetCtx.arc(0, -r * 1.38, r * 0.14, 0, Math.PI * 2);
+        targetCtx.fill();
+    } else if (skin.accessory === 'flower') {
+        targetCtx.fillStyle = '#f472b6';
+        targetCtx.beginPath();
+        targetCtx.arc(-r * 0.55, -r * 0.75, r * 0.22, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.fillStyle = '#fde047';
+        targetCtx.beginPath();
+        targetCtx.arc(-r * 0.55, -r * 0.75, r * 0.1, 0, Math.PI * 2);
+        targetCtx.fill();
+    } else if (skin.accessory === 'astro') {
+        targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        targetCtx.fillStyle = 'rgba(186, 230, 253, 0.2)';
+        targetCtx.lineWidth = 2.5;
+        targetCtx.beginPath();
+        targetCtx.arc(0, -r * 0.05, r * 1.18, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+    }
+
+    targetCtx.restore();
+
+    // 방어막 버블
+    if (hasShield) {
+        targetCtx.save();
+        targetCtx.strokeStyle = '#38bdf8';
+        targetCtx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        targetCtx.lineWidth = 3;
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, size * 0.76 + Math.sin(globalTime * 8) * 2, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+        targetCtx.restore();
+    }
+}
+
+function drawHazard(theme) {
+    const hGrad = ctx.createLinearGradient(0, hazardY, 0, hazardY + 120);
+    hGrad.addColorStop(0, theme.hazardColor);
+    hGrad.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, hazardY, width, 300);
+
+    // 물결치는 상단 에너지 라인
+    ctx.fillStyle = '#fde047';
+    for (let x = 0; x < width; x += 24) {
+        const wave = Math.sin(globalTime * 8 + x * 0.08) * 5;
+        ctx.fillRect(x, hazardY + wave - 3, 20, 6);
+    }
+}
+
+function drawParticles() {
+    particles.forEach(p => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+}
+
+function drawFloatingTexts() {
+    floatingTexts.forEach(ft => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.font = 'bold 16px Jua, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(15,23,42,0.85)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+    });
+}
+
+/* ----------------------------------------------------------------------------
+ * 11. UI 업데이트, 상점, 테마, 업적 렌더링 로직
+ * ---------------------------------------------------------------------------- */
+
+function showToast(msg, icon = '🎉') {
+    const container = document.getElementById('toast-container');
+    const div = document.createElement('div');
+    div.className = 'toast-anim bg-slate-900/95 border border-amber-400/60 text-white px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 font-game text-sm mx-auto w-fit';
+    div.innerHTML = `<span class="text-lg">${icon}</span><span>${msg}</span>`;
+    container.appendChild(div);
+    setTimeout(() => div.remove(), 2900);
+}
+
+function updateHUD() {
+    document.getElementById('hud-score').textContent = `${currentScore}m`;
+    document.getElementById('hud-coins').textContent = `${saveData.coins}`;
+
+    const comboBadge = document.getElementById('hud-combo-badge');
+    if (combo >= 3) {
+        comboBadge.classList.remove('hidden');
+        comboBadge.textContent = `COMBO x${combo}`;
+    } else {
+        comboBadge.classList.add('hidden');
+    }
+
+    const buffsDiv = document.getElementById('hud-buffs');
+    buffsDiv.innerHTML = '';
+    if (player.shield) {
+        buffsDiv.innerHTML += `<span class="bg-sky-500/80 text-white text-xs px-2 py-1 rounded-full border border-white/40">🛡</span>`;
+    }
+    if (player.magnetTimer > 0) {
+        buffsDiv.innerHTML += `<span class="bg-pink-500/80 text-white text-xs font-game px-2 py-1 rounded-full border border-white/40">🧲 ${player.magnetTimer.toFixed(1)}</span>`;
+    }
+    if (player.rocketTimer > 0) {
+        buffsDiv.innerHTML += `<span class="bg-orange-500/80 text-white text-xs font-game px-2 py-1 rounded-full border border-white/40">🚀 ${player.rocketTimer.toFixed(1)}</span>`;
+    }
+
+    const challengeBanner = document.getElementById('challenge-banner');
+    if (globalTime < challengeEndY && challengeEndY < 90000) {
+        challengeBanner.classList.remove('hidden');
+    } else {
+        challengeBanner.classList.add('hidden');
+    }
+}
+
+function updateMenuUI() {
+    document.getElementById('menu-coins').textContent = `${saveData.coins}`;
+    document.getElementById('menu-best').textContent = `${saveData.bestScore}m`;
+    document.getElementById('shop-coins').textContent = `${saveData.coins}`;
+    document.getElementById('theme-coins').textContent = `${saveData.coins}`;
+    const muteEmoji = saveData.muted ? '🔇' : '🔊';
+    document.getElementById('mute-icon-menu').textContent = muteEmoji;
+    document.getElementById('mute-icon-hud').textContent = muteEmoji;
+
+    // 수령 가능한 업적 알림 점
+    const hasClaimable = ACHIEVEMENTS.some(a => a.check(saveData) && !saveData.claimedAchievements.includes(a.id));
+    document.getElementById('ach-badge-dot').classList.toggle('hidden', !hasClaimable);
+}
+
+function renderShop() {
+    const grid = document.getElementById('shop-grid');
+    grid.innerHTML = '';
+    document.getElementById('shop-coins').textContent = `${saveData.coins}`;
+
+    CAT_SKINS.forEach(skin => {
+        const owned = saveData.ownedSkins.includes(skin.id);
+        const equipped = saveData.equippedSkin === skin.id;
+
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-3 border-2 flex flex-col items-center gap-2 transition ${equipped ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-800 border-slate-700'}`;
+
+        // 스킨 미리보기용 미니 캔버스
+        const preview = document.createElement('canvas');
+        preview.width = 76;
+        preview.height = 76;
+        const pCtx = preview.getContext('2d');
+        drawCatCharacter(pCtx, 38, 44, 42, skin, 1, 0, 1, 1, false);
+
+        const title = document.createElement('div');
+        title.className = 'font-game text-white text-base leading-none';
+        title.textContent = skin.name;
+
+        const desc = document.createElement('div');
+        desc.className = 'text-[11px] text-slate-400 text-center leading-tight h-7';
+        desc.textContent = skin.desc;
+
+        const btn = document.createElement('button');
+        btn.className = 'btn-game w-full py-1.5 rounded-xl font-game text-sm';
+        if (equipped) {
+            btn.className += ' bg-emerald-500 text-slate-900';
+            btn.textContent = '장착 중';
+        } else if (owned) {
+            btn.className += ' bg-sky-500 text-white';
+            btn.textContent = '장착하기';
+            btn.onclick = () => {
+                sound.playClick();
+                saveData.equippedSkin = skin.id;
+                persistSaveData();
+                renderShop();
+            };
+        } else {
+            const canBuy = saveData.coins >= skin.price;
+            btn.className += canBuy ? ' bg-amber-400 text-slate-900' : ' bg-slate-600 text-slate-300 opacity-70';
+            btn.textContent = `🐟 ${skin.price}`;
+            btn.onclick = () => {
+                if (saveData.coins >= skin.price) {
+                    sound.playPowerup();
+                    saveData.coins -= skin.price;
+                    saveData.ownedSkins.push(skin.id);
+                    saveData.equippedSkin = skin.id;
+                    persistSaveData();
+                    checkAchievements();
+                    showToast(`${skin.name} 스킨 구매 완료!`, '🐱');
+                    renderShop();
+                    updateMenuUI();
+                } else {
+                    sound.playClick();
+                    showToast('생선이 부족합니다!', '😅');
+                }
+            };
+        }
+
+        card.appendChild(preview);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(btn);
+        grid.appendChild(card);
+    });
+}
+
+function renderThemes() {
+    const grid = document.getElementById('themes-grid');
+    grid.innerHTML = '';
+    document.getElementById('theme-coins').textContent = `${saveData.coins}`;
+
+    THEMES.forEach(theme => {
+        const owned = saveData.ownedThemes.includes(theme.id);
+        const equipped = saveData.equippedTheme === theme.id;
+
+        const card = document.createElement('div');
+        card.className = `rounded-2xl overflow-hidden border-2 flex flex-col ${equipped ? 'border-amber-400 bg-amber-500/15' : 'border-slate-700 bg-slate-800'}`;
+
+        const preview = document.createElement('div');
+        preview.className = `h-24 w-full bg-gradient-to-b ${theme.previewGrad} relative flex items-center justify-center`;
+        preview.innerHTML = `<span class="font-game text-white drop-shadow text-lg">${theme.name}</span>`;
+
+        const body = document.createElement('div');
+        body.className = 'p-2.5';
+
+        const btn = document.createElement('button');
+        btn.className = 'btn-game w-full py-2 rounded-xl font-game text-sm';
+        if (equipped) {
+            btn.className += ' bg-emerald-500 text-slate-900';
+            btn.textContent = '적용 중';
+        } else if (owned) {
+            btn.className += ' bg-sky-500 text-white';
+            btn.textContent = '테마 적용';
+            btn.onclick = () => {
+                sound.playClick();
+                saveData.equippedTheme = theme.id;
+                persistSaveData();
+                renderThemes();
+            };
+        } else {
+            const canBuy = saveData.coins >= theme.price;
+            btn.className += canBuy ? ' bg-amber-400 text-slate-900' : ' bg-slate-600 text-slate-300 opacity-70';
+            btn.textContent = `🐟 ${theme.price}`;
+            btn.onclick = () => {
+                if (saveData.coins >= theme.price) {
+                    sound.playPowerup();
+                    saveData.coins -= theme.price;
+                    saveData.ownedThemes.push(theme.id);
+                    saveData.equippedTheme = theme.id;
+                    persistSaveData();
+                    checkAchievements();
+                    showToast(`${theme.name} 테마 해금!`, '🌆');
+                    renderThemes();
+                    updateMenuUI();
+                } else {
+                    sound.playClick();
+                    showToast('생선이 부족합니다!', '😅');
+                }
+            };
+        }
+
+        body.appendChild(btn);
+        card.appendChild(preview);
+        card.appendChild(body);
+        grid.appendChild(card);
+    });
+}
+
+function checkAchievements() {
+    ACHIEVEMENTS.forEach(ach => {
+        if (ach.check(saveData) && !saveData.claimedAchievements.includes(ach.id)) {
+            // 알림 점 갱신
+            updateMenuUI();
+        }
+    });
+}
+
+function renderAchievements() {
+    const list = document.getElementById('achievements-list');
+    list.innerHTML = '';
+    document.getElementById('ach-progress-text').textContent = `${saveData.claimedAchievements.length}/${ACHIEVEMENTS.length}`;
+
+    ACHIEVEMENTS.forEach(ach => {
+        const done = ach.check(saveData);
+        const claimed = saveData.claimedAchievements.includes(ach.id);
+
+        const row = document.createElement('div');
+        row.className = `p-3.5 rounded-2xl border-2 flex items-center justify-between gap-3 ${claimed ? 'bg-emerald-950/50 border-emerald-700' : done ? 'bg-amber-500/15 border-amber-400' : 'bg-slate-800 border-slate-700'}`;
+
+        row.innerHTML = `
+            <div>
+                <div class="font-game text-white text-base">${ach.name}</div>
+                <div class="text-xs text-slate-400">${ach.desc}</div>
+            </div>
+        `;
+
+        const btn = document.createElement('button');
+        btn.className = 'btn-game px-3.5 py-2 rounded-xl font-game text-sm whitespace-nowrap';
+        if (claimed) {
+            btn.className += ' bg-emerald-800 text-emerald-200 pointer-events-none';
+            btn.textContent = '완료됨';
+        } else if (done) {
+            btn.className += ' bg-amber-400 text-slate-900 animate-pulse';
+            btn.textContent = `받기 (+${ach.reward})`;
+            btn.onclick = () => {
+                sound.playPowerup();
+                saveData.coins += ach.reward;
+                saveData.totalCoinsEarned += ach.reward;
+                saveData.claimedAchievements.push(ach.id);
+                persistSaveData();
+                showToast(`${ach.name} 보상 +${ach.reward}🐟 획득!`, '🏅');
+                renderAchievements();
+                updateMenuUI();
+            };
+        } else {
+            btn.className += ' bg-slate-700 text-slate-400 pointer-events-none';
+            btn.textContent = `🐟 +${ach.reward}`;
+        }
+
+        row.appendChild(btn);
+        list.appendChild(row);
+    });
+}
+
+/* ----------------------------------------------------------------------------
+ * 12. 버튼 이벤트 바인딩 및 상태 전환
+ * ---------------------------------------------------------------------------- */
+
+function startGame() {
+    sound.init();
+    sound.playClick();
+    resetGame();
+    gameState = GAME_STATES.PLAYING;
+    document.getElementById('menu-overlay').classList.add('hidden');
+    document.getElementById('gameover-overlay').classList.add('hidden');
+    document.getElementById('pause-overlay').classList.add('hidden');
+    document.getElementById('hud-overlay').classList.remove('hidden');
+    sound.startBGM();
+}
+
+function pauseGame() {
+    sound.playClick();
+    gameState = GAME_STATES.PAUSED;
+    document.getElementById('pause-overlay').classList.remove('hidden');
+}
+
+function resumeGame() {
+    sound.playClick();
+    gameState = GAME_STATES.PLAYING;
+    document.getElementById('pause-overlay').classList.add('hidden');
+}
+
+function goHome() {
+    sound.playClick();
+    sound.stopBGM();
+    gameState = GAME_STATES.MENU;
+    document.getElementById('hud-overlay').classList.add('hidden');
+    document.getElementById('pause-overlay').classList.add('hidden');
+    document.getElementById('gameover-overlay').classList.add('hidden');
+    document.getElementById('shop-overlay').classList.add('hidden');
+    document.getElementById('themes-overlay').classList.add('hidden');
+    document.getElementById('achievements-overlay').classList.add('hidden');
+    document.getElementById('challenge-banner').classList.add('hidden');
+    document.getElementById('menu-overlay').classList.remove('hidden');
+    updateMenuUI();
+}
+
+document.getElementById('btn-start').onclick = startGame;
+document.getElementById('btn-pause').onclick = pauseGame;
+document.getElementById('btn-resume').onclick = resumeGame;
+document.getElementById('btn-restart-pause').onclick = startGame;
+document.getElementById('btn-home-pause').onclick = goHome;
+document.getElementById('btn-retry').onclick = startGame;
+document.getElementById('btn-home-go').onclick = goHome;
+
+document.getElementById('btn-revive').onclick = () => {
+    if (isRevivedThisRun || saveData.coins < 50) return;
+    sound.playPowerup();
+    saveData.coins -= 50;
+    isRevivedThisRun = true;
+    persistSaveData();
+
+    player.y = cameraY + height * 0.4;
+    player.vy = -12;
+    player.shield = true;
+    hazardY = cameraY + height + 280;
+    gameState = GAME_STATES.PLAYING;
+
+    document.getElementById('gameover-overlay').classList.add('hidden');
+    document.getElementById('hud-overlay').classList.remove('hidden');
+    sound.startBGM();
+    addFloatingText(player.x + player.size / 2, player.y, '부활 성공!', '#38bdf8');
+};
+
+// 사운드 토글
+function toggleMute() {
+    saveData.muted = !saveData.muted;
+    sound.setMuted(saveData.muted);
+    persistSaveData();
+    updateMenuUI();
+}
+document.getElementById('btn-bgm-toggle').onclick = toggleMute;
+document.getElementById('btn-mute-hud').onclick = toggleMute;
+
+// 모달 열기/닫기
+document.getElementById('btn-open-shop').onclick = () => {
+    sound.playClick();
+    gameState = GAME_STATES.SHOP;
+    document.getElementById('shop-overlay').classList.remove('hidden');
+    renderShop();
+};
+document.getElementById('btn-close-shop').onclick = goHome;
+
+document.getElementById('btn-open-themes').onclick = () => {
+    sound.playClick();
+    gameState = GAME_STATES.THEMES;
+    document.getElementById('themes-overlay').classList.remove('hidden');
+    renderThemes();
+};
+document.getElementById('btn-close-themes').onclick = goHome;
+
+document.getElementById('btn-open-achievements').onclick = () => {
+    sound.playClick();
+    gameState = GAME_STATES.ACHIEVEMENTS;
+    document.getElementById('achievements-overlay').classList.remove('hidden');
+    renderAchievements();
+};
+document.getElementById('btn-close-achievements').onclick = goHome;
+
+/* ----------------------------------------------------------------------------
+ * 1. 상수 및 게임 데이터 정의 (스킨 25종, 테마 12종, 업적 8종)
+ * ---------------------------------------------------------------------------- */
+
+const GAME_STATES = {
+    MENU: 'MENU',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    GAMEOVER: 'GAMEOVER',
+    SHOP: 'SHOP',
+    THEMES: 'THEMES',
+    ACHIEVEMENTS: 'ACHIEVEMENTS'
+};
+
+// 25종의 개성 만점 고양이 스킨 정의
+const CAT_SKINS = [
+    // [기본/클래식]
+    { id: 'cheese', name: '치즈태비', category: '기본', tag: '클래식 냥이', price: 0, body: '#f59e0b', stripe: '#b45309', belly: '#fef3c7', ear: '#f472b6', eye: '#1e293b', accessory: 'none', trail: '#fde68a', particleColor: '#fde68a', desc: '기본의 정석 귀염둥이' },
+    { id: 'calico', name: '삼색냥', category: '기본', tag: '복을 부르는 털', price: 60, body: '#fff7ed', stripe: '#ea580c', belly: '#ffffff', ear: '#1f2937', eye: '#16a34a', accessory: 'bell', trail: '#fed7aa', particleColor: '#fdba74', desc: '방울 목걸이 삼색 고양이' },
+    { id: 'tuxedo', name: '턱시도냥', category: '기본', tag: '신사 나비넥타이', price: 80, body: '#1f2937', stripe: '#111827', belly: '#ffffff', ear: '#f9a8d4', eye: '#fde047', accessory: 'bowtie', trail: '#e5e7eb', particleColor: '#ffffff', desc: '깔끔한 정장 차림의 신사냥' },
+    { id: 'siamese', name: '샴냥이', category: '기본', tag: '사파이어 눈빛', price: 100, body: '#f5ead6', stripe: '#5c4033', belly: '#fffaf0', ear: '#4a3228', eye: '#38bdf8', accessory: 'none', trail: '#bae6fd', particleColor: '#7dd3fc', desc: '푸른 눈을 가진 우아한 냥' },
+    { id: 'blackcat', name: '블랙캣', category: '기본', tag: '달빛 그림자', price: 110, body: '#18181b', stripe: '#27272a', belly: '#3f3f46', ear: '#a855f7', eye: '#facc15', accessory: 'mooncollar', trail: '#c084fc', particleColor: '#fde047', desc: '황금 눈동자의 밤의 요정' },
+
+    // [동물/변장]
+    { id: 'piggy', name: '돼지냥이', category: '동물', tag: '꿀꿀 분홍 하트', price: 150, body: '#fbcfe8', stripe: '#f472b6', belly: '#fce7f3', ear: '#f472b6', eye: '#1e293b', accessory: 'piggy', trail: '#f472b6', particleColor: '#fb7185', desc: '핑크 돼지코 & 꼬불꼬불 꼬리!' },
+    { id: 'bee', name: '꿀벌냥이', category: '동물', tag: '윙윙 꿀방울', price: 180, body: '#facc15', stripe: '#18181b', belly: '#fef08a', ear: '#18181b', eye: '#1e293b', accessory: 'bee', trail: '#fde047', particleColor: '#fef08a', desc: '줄무늬와 귀여운 더듬이 날개' },
+    { id: 'frog', name: '개구리냥이', category: '동물', tag: '폴짝 초록 후드', price: 200, body: '#4ade80', stripe: '#16a34a', belly: '#dcfce7', ear: '#15803d', eye: '#0f172a', accessory: 'frog', trail: '#86efac', particleColor: '#4ade80', desc: '왕눈이 개구리 후드 변장!' },
+    { id: 'bunny', name: '토끼냥이', category: '동물', tag: '깡총 솜꼬리', price: 220, body: '#fdf2f8', stripe: '#f9a8d4', belly: '#ffffff', ear: '#fbcfe8', eye: '#ec4899', accessory: 'bunny', trail: '#f9a8d4', particleColor: '#ffffff', desc: '긴 토끼 귀와 몽글몽글 솜꼬리' },
+    { id: 'dino', name: '공룡냥이', category: '동물', tag: '크앙 등가시', price: 260, body: '#10b981', stripe: '#047857', belly: '#a7f3d0', ear: '#059669', eye: '#0f172a', accessory: 'dino', trail: '#34d399', particleColor: '#6ee7b7', desc: '초록 등가시와 귀여운 공룡 꼬리' },
+
+    // [비행/기계]
+    { id: 'jetpack', name: '제트팩냥이', category: '비행', tag: '불꽃 추진 분사', price: 320, body: '#334155', stripe: '#0ea5e9', belly: '#e2e8f0', ear: '#38bdf8', eye: '#f8fafc', accessory: 'jetpack', trail: '#f97316', particleColor: '#fb923c', desc: '메탈 제트팩에서 불꽃이 뿜뿜!' },
+    { id: 'propeller', name: '프로펠러냥', category: '비행', tag: '회전 프로펠러', price: 280, body: '#60a5fa', stripe: '#2563eb', belly: '#eff6ff', ear: '#facc15', eye: '#1e293b', accessory: 'propeller', trail: '#93c5fd', particleColor: '#e0f2fe', desc: '머리 위 헬리콥터 프로펠러 회전!' },
+    { id: 'balloon', name: '풍선냥이', category: '비행', tag: '둥둥 색색 풍선', price: 290, body: '#fef3c7', stripe: '#f59e0b', belly: '#ffffff', ear: '#f43f5e', eye: '#1e293b', accessory: 'balloon', trail: '#fb7185', particleColor: '#f472b6', desc: '알록달록 풍선 달고 하늘로!' },
+    { id: 'astro', name: '우주인냥이', category: '비행', tag: '은하수 바이저', price: 420, body: '#f8fafc', stripe: '#cbd5e1', belly: '#e2e8f0', ear: '#38bdf8', eye: '#0284c7', accessory: 'astro', trail: '#7dd3fc', particleColor: '#bae6fd', desc: '투명 우주 헬멧을 쓴 탐험냥' },
+    { id: 'robo', name: '로보냥이', category: '비행', tag: 'LED 안테나', price: 480, body: '#334155', stripe: '#06b6d4', belly: '#475569', ear: '#22d3ee', eye: '#22d3ee', accessory: 'antenna', trail: '#22d3ee', particleColor: '#67e8f9', desc: '미래형 LED 눈빛 사이보그 냥' },
+    { id: 'drone', name: '드론냥이', category: '비행', tag: '양옆 소형 로터', price: 520, body: '#1e293b', stripe: '#a855f7', belly: '#cbd5e1', ear: '#38bdf8', eye: '#38bdf8', accessory: 'drone', trail: '#a855f7', particleColor: '#38bdf8', desc: '양옆 로터로 호버링 점프!' },
+
+    // [음식/디저트]
+    { id: 'choco', name: '초코옷냥이', category: '디저트', tag: '초코 방울 망토', price: 240, body: '#78350f', stripe: '#451a03', belly: '#fde68a', ear: '#d97706', eye: '#fef3c7', accessory: 'choco', trail: '#92400e', particleColor: '#78350f', desc: '녹아내리는 초코 망토와 스프링클!' },
+    { id: 'cake', name: '딸기케이크냥', category: '디저트', tag: '생크림 딸기', price: 280, body: '#fff1f2', stripe: '#f43f5e', belly: '#ffffff', ear: '#fb7185', eye: '#881337', accessory: 'cake', trail: '#fda4af', particleColor: '#f43f5e', desc: '달콤한 생크림과 딸기 토핑' },
+    { id: 'bungeo', name: '붕어빵냥이', category: '디저트', tag: '노릇 붕어 모자', price: 230, body: '#d97706', stripe: '#92400e', belly: '#fef3c7', ear: '#b45309', eye: '#451a03', accessory: 'bungeo', trail: '#fbbf24', particleColor: '#f59e0b', desc: '겨울철 인기 만점 붕어빵 모자' },
+    { id: 'icecream', name: '아이스크림냥', category: '디저트', tag: '시원한 콘 모자', price: 250, body: '#e0f2fe', stripe: '#38bdf8', belly: '#ffffff', ear: '#f472b6', eye: '#0f
